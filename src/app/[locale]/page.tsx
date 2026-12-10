@@ -1,170 +1,24 @@
-import {
-  LucideGithub,
-  LucideInstagram,
-  LucideLinkedin,
-  LucideMail,
-} from "lucide-react";
-import { Metadata } from "next";
-import Image from "next/image";
-import personalInfo from "hiaguedes/info.json";
+import { useTranslations } from 'next-intl'
+import { setRequestLocale } from 'next-intl/server'
 
-import { getRepos } from "@/helpers/repo/getRepos";
-import { Header, Main, Section, Footer } from "@/components/ui/page-elements";
-import { Body, Subtitle } from "@/components/ui/typography";
-import Link from "next/link";
-import { SectionsIdsEnum } from "@/helpers/SectionsIdEnum";
-import HoverTextTitle from "@/components/ui/hover-title-text";
-import ProjectsIds from "@/helpers/ProjectsIds";
-import PortfolioCardBuilder from "@/components/ui/PortfolioCardBuilder";
-import getAboutMeSection from "@/services/getAboutMeSection";
-import getExperiencesSection from "@/services/getExperiencesSection";
-import { Icons } from "@/components/ui/portfolio-card";
-import { RoleText, SectionTitle } from "@/components/ui/get-locale-components";
-
-export const metadata: Metadata = {
-  authors: {
-    name: "Hiago Guedes",
-    url: "https://github.com/Hiaguedes",
-  },
-  title: "Portfolio - Hiago/Home",
-  description: "Project Made With Next.js, Tailwind and shadcn",
-  keywords: [
-    "hiaguedes",
-    "Hiago Riba Guedes",
-    "portfolio",
-    "frontend",
-    "hiago guedes",
-    "freelancer",
-    "website",
-    "freela",
-    "sites",
-    "front-end",
-    "developer",
-    "Hiago Guedes",
-    "Software Engineer",
-    "Front End Software Engineer",
-  ],
-  openGraph: {
-    title: "Portfolio - Hiago/Home",
-    description: "Project Made With Next.js, Tailwind and shadcn",
-    images: {
-      url: "assets/preview.png",
-    },
-  },
-};
-
-export default async function Home({
-  params: { locale },
+// SI-3 placeholder: proves the locale route renders translated UI text.
+// The real /home route is built in SI-12.
+export default async function LocaleHome({
+  params,
 }: {
-  params: { locale: "pt-BR" | "en-US" };
+  params: Promise<{ locale: string }>
 }) {
-  const data = await getRepos();
-  const aboutMe = await getAboutMeSection({ locale });
-  const experiences = await getExperiencesSection({ locale });
+  const { locale } = await params
+  setRequestLocale(locale)
+  return <Heading />
+}
 
+function Heading() {
+  const t = useTranslations('home')
   return (
-    <>
-      <Header />
-      <Main>
-        <Section
-          id={SectionsIdsEnum.MAIN}
-          className="flex flex-col justify-center items-center h-full"
-        >
-          <div className="max-w-xl flex flex-col gap-4">
-            <HoverTextTitle text={"Hiaguedes"} />
-            <RoleText />
-          </div>
-          <div className="flex flex-row gap-12 items-center mt-20">
-            <Link
-              className="hover:text-yellow-400 group-hover:scale-125:delay-0 transition-all ease-linear animate-scale-up delay-100"
-              target="__blank"
-              href={"mailto:" + personalInfo.socials.professional.email}
-            >
-              <LucideMail size={30} />
-            </Link>
-            <Link
-              className="hover:text-yellow-400 group-hover:scale-125:delay-0 transition-all ease-linear animate-scale-up delay-150"
-              target="__blank"
-              href={personalInfo.socials.professional.linkedin}
-            >
-              <LucideLinkedin size={30} />
-            </Link>
-            <Link
-              className="hover:text-yellow-400 group-hover:scale-125:delay-0 transition-all ease-linear animate-scale-up delay-200"
-              target="__blank"
-              href={personalInfo.socials.personal.instagram}
-            >
-              <LucideInstagram size={30} />
-            </Link>
-            <Link
-              className="hover:text-yellow-400 group-hover:scale-125:delay-0 transition-all ease-linear animate-scale-up delay-300"
-              target="__blank"
-              href={personalInfo.socials.professional.github}
-            >
-              <LucideGithub size={30} />
-            </Link>
-          </div>
-        </Section>
-
-        <Section id={SectionsIdsEnum.ABOUT_ME}>
-          <SectionTitle variant="aboutMe" />
-          <div className="flex lg:flex-row flex-col gap-16 mt-8 h-full lg:mx-0 items-center ">
-            <Image
-              src={personalInfo.avatar}
-              unoptimized
-              width={300}
-              height={300}
-              alt="Avatar Hiago Guedes - Software Engineer"
-            />
-            <p className="max-w-96 lg:text-left text-center">
-              {aboutMe ? aboutMe?.paragraph.rich_text[0].text.content : ""}
-            </p>
-          </div>
-        </Section>
-        <Section id={SectionsIdsEnum.EXPERIENCES}>
-          <SectionTitle variant="experiences" />
-
-          <div className="my-4">
-            <>
-              {experiences &&
-                experiences.map((experience, id) => (
-                  <div
-                    key={id}
-                    className="flex lg:flex-row flex-col lg:gap-20 gap-8"
-                  >
-                    <Body className="text-yellow-400">
-                      <Link target="__blank" href={experience.company.href!}>
-                        {experience.company.plain_text}
-                      </Link>
-                    </Body>
-                    <div className="flex flex-col gap-4">
-                      <div className="flex flex-row justify-between">
-                        <p>{experience.role.plain_text}</p>
-                        <Body>{experience.period}</Body>
-                      </div>
-                      <p className="max-w-2xl">
-                        {experience.resume.text.content}
-                      </p>
-                      <div className="flex flex-row gap-2">
-                        {experience.skills.map((skill) =>
-                          Icons.get(skill.name)
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-            </>
-          </div>
-        </Section>
-        <Section id={SectionsIdsEnum.PROJECTS}>
-          <SectionTitle variant="projects" />
-
-          <div className="my-6 flex flex-row gap-12 flex-wrap items-center">
-            <PortfolioCardBuilder repos={ProjectsIds} data={data} />
-          </div>
-        </Section>
-        <Footer className="" />
-      </Main>
-    </>
-  );
+    <main className="p-8">
+      <h1 className="text-2xl font-semibold">{t('title')}</h1>
+      <p>{t('welcome')}</p>
+    </main>
+  )
 }
