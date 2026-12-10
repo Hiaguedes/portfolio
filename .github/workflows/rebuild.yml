@@ -1,0 +1,40 @@
+name: rebuild
+
+# Triggers:
+# - repository_dispatch "sanity-publish": fired by the Sanity webhook when content is published (TD-03)
+# - push to main / feat branches: normal CI
+# - schedule: daily rebuild so GitHub data stays fresh (TD-06)
+on:
+  repository_dispatch:
+    types: [sanity-publish]
+  push:
+    branches: [main, 'feat/**']
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rebuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    env:
+      NEXT_PUBLIC_SANITY_PROJECT_ID: ${{ vars.NEXT_PUBLIC_SANITY_PROJECT_ID }}
+      NEXT_PUBLIC_SANITY_DATASET: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
