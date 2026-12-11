@@ -2,13 +2,14 @@ name: rebuild
 
 # Triggers:
 # - repository_dispatch "sanity-publish": fired by the Sanity webhook when content is published (TD-03)
-# - push to main / feat branches: normal CI
+# - push to main / develop / feat branches: test + build as a check (SI-16)
 # - schedule: daily rebuild so GitHub data stays fresh (TD-06)
+# develop only tests and builds; publication to GitHub Pages from main is added in SI-15.
 on:
   repository_dispatch:
     types: [sanity-publish]
   push:
-    branches: [main, 'feat/**']
+    branches: [main, develop, 'feat/**']
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
@@ -29,6 +30,8 @@ jobs:
     env:
       NEXT_PUBLIC_SANITY_PROJECT_ID: ${{ vars.NEXT_PUBLIC_SANITY_PROJECT_ID }}
       NEXT_PUBLIC_SANITY_DATASET: production
+      # GitHub data for /projects (SI-7). Server-side at build time only; never prefix with NEXT_PUBLIC_.
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
