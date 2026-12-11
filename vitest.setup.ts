@@ -1,12 +1,6 @@
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
-import { setupServer } from 'msw/node'
-import type { RequestHandler } from 'msw'
-
-// Handlers shared by all tests. Feature tasks add their handlers here.
-const handlers: RequestHandler[] = []
-
-const server = setupServer(...handlers)
+import { server } from './src/test/server'
 
 // msw 3.x option name (earlier majors used onUnhandledRequest). Verified against msw@3.0.10.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))

@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
 }))
 
-import RootRedirect from '../app/page'
+import RootRedirect from '../app/(root)/page'
 
 function setBrowserLanguages(languages: string[]) {
   Object.defineProperty(window.navigator, 'languages', {

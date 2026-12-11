@@ -345,26 +345,77 @@ sources_mtime:
 
 ---
 
-### SI-15 — Pipelines de dev e prod
+### SI-15 — Pipeline de publicação em produção (GitHub Pages + is-a.dev)
 
-**Description:** Entrega os pipelines de dev e prod, que preservam o modelo de dois domínios do wireframe com hospedagem idêntica entre os ambientes.
+**Description:** Publica o site em produção quando há push na `main`: o mesmo build de teste (SI-16) gera o artefato que vai para o GitHub Pages, servido no domínio is-a.dev. Não há ambiente de dev publicado; a branch `develop` só testa (SI-16).
 
 **Technical actions:**
 
-1. Criar o pipeline que roda os testes, faz o build estático e publica no GitHub Pages do ambiente de dev (per `portfolio-architecture/TD-10`, `portfolio-architecture/TD-01`).
-2. Criar o pipeline equivalente para o ambiente de prod, com a mesma hospedagem e o mesmo build (per `portfolio-architecture/TD-10`).
-3. Configurar o domínio de cada ambiente por CNAME (per `portfolio-architecture/TD-01`, `portfolio-architecture/TD-10`).
-4. Configurar os gatilhos de rebuild: webhook do Sanity (SI-5) e agenda diária (SI-7).
+1. Criar o job de publicação no GitHub Pages disparado por push na `main`, reaproveitando o build de teste e o gatilho de rebuild (per `portfolio-architecture/TD-10`, `portfolio-architecture/TD-01`).
+2. Configurar o domínio is-a.dev por CNAME no Pages (per `portfolio-architecture/TD-01`, `portfolio-architecture/TD-10`). Sem `basePath`, pois o site fica na raiz do domínio.
+3. Configurar os gatilhos de rebuild de produção: webhook do Sanity (SI-5) e agenda diária (SI-7).
 
-**Dependencies:** SI-1, SI-2, SI-5, SI-7
+**Dependencies:** SI-1, SI-2, SI-5, SI-7, SI-16
 
 **Tests:** _(empty — Infra)_
 
 **Acceptance criteria:**
 
-- Um push no branch de dev publica o site no ambiente de dev, e um push no branch de prod publica no ambiente de prod.
+- Um push na `main` publica o site no GitHub Pages e o domínio is-a.dev responde na raiz.
 - Um teste falhando impede a publicação.
-- Cada ambiente responde no seu domínio.
+- Um publish no Sanity dispara uma nova publicação em produção.
+
+---
+
+### SI-16 — Ambientes develop e main (Setup)
+
+**Description:** Define o fluxo de ambientes. A branch `develop` roda testes e build como checagem, sem publicar. A `main` é o gatilho de produção (SI-15). O build atual do repositório vira o build de teste da `develop`.
+
+**Technical actions:**
+
+1. Criar a branch `develop` a partir da `main` no remoto `Hiaguedes/portfolio` (per `CLAUDE.md`: branch derivada de `main`).
+2. Ajustar `.github/workflows/rebuild.yml`: push em `develop` roda testes e build, sem publicação; push e `repository_dispatch` na `main` seguem para a publicação do SI-15.
+3. Passar `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` ao build, para a busca do GitHub (SI-7) não ficar limitada a 60 req/h.
+4. Registrar o subdomínio `hiaguedes.is-a.dev` apontando para o Pages do repositório (per `portfolio-architecture/TD-01`).
+
+**Dependencies:** SI-1, SI-2, SI-7
+
+**Tests:** _(empty — Infra; comportamento verificado pelos critérios de aceite)_
+
+**Acceptance criteria:**
+
+- Um push em `develop` roda testes e build e não publica nada.
+- A branch `develop` existe no remoto e nasceu da `main`.
+- O build recebe `GITHUB_TOKEN` por `secrets.GITHUB_TOKEN`, sem variável de repositório.
+
+---
+
+### SI-17 — Tokens de design e componentes base (shadcn) (Setup)
+
+**Description:** Define os tokens de design no padrão DTCG (designtokens.org), gera as variáveis CSS com a paleta "Snow country" e tema claro e escuro, cria os componentes base no padrão shadcn (Button, Card, Badge) e aplica esses componentes nas telas `/home`, `/whoami` e `/projects` (incluindo `/projects/{name}`). O destaque (accent) não é definido nesta SI (TD-05).
+
+**Technical actions:**
+
+1. Criar `design/tokens.json` no formato DTCG: a paleta "Snow country" (5 tons, de `#D6DADF` a `#252A32`) e os papéis semânticos (background, foreground, card, muted, border, input, ring, primary, secondary, destructive). Sem accent (per `portfolio-architecture/TD-05`).
+2. Gerar `src/styles/tokens.css` a partir de `design/tokens.json` com `scripts/build-tokens.mjs`: variáveis em `:root`, a versão escura em `@media (prefers-color-scheme: dark)` e o bloco `@theme inline` que expõe as cores às utilidades do Tailwind.
+3. Criar `src/lib/utils.ts` com `cn` (clsx + tailwind-merge) e os componentes `src/components/ui/button.tsx`, `card.tsx` e `badge.tsx` no padrão shadcn (`class-variance-authority` para variantes, `Slot` para `asChild`).
+4. Aplicar os componentes nas telas `/home`, `/whoami` e `/projects` (grade e página de projeto), mantendo os textos e dados existentes.
+
+**Dependencies:** SI-11, SI-12, SI-13, SI-14
+
+**Tests:**
+
+| Artifact | Layer | Test file |
+|----------|-------|-----------|
+| `src/components/ui/button.tsx` | Unit: variantes, tamanhos e `asChild` | `src/components/ui/button.test.tsx` |
+| `src/styles/tokens.css` | Unit: gerado a partir de `design/tokens.json` (paleta e tema escuro presentes; arquivo commitado igual ao gerado) | `src/styles/tokens.test.ts` |
+
+**Acceptance criteria:**
+
+- `design/tokens.json` segue o formato DTCG (`$value`, `$type`, `$description`).
+- `src/styles/tokens.css` é gerado pelo script e está sincronizado com `design/tokens.json`.
+- As telas `/home`, `/whoami` e `/projects` usam os componentes `ui/`, sem cor fora dos tokens.
+- Os componentes têm story no Storybook (per `portfolio-architecture/TD-05`).
 
 ---
 
@@ -563,7 +614,8 @@ Libraries: vitest, @testing-library/react, msw (cached in `library-refs.md`). `o
 ## Dependency Map
 
 SI-1 (root — scaffold estático)
-├── SI-15 — depends on SI-1, SI-2, SI-5, SI-7 (pipelines publicam o build e rodam os testes)
+├── SI-15 — depends on SI-1, SI-2, SI-5, SI-7, SI-16 (publicação em produção a partir da main)
+├── SI-16 — depends on SI-1, SI-2, SI-7 (ambientes develop/main)
 SI-2 (root — testes)
 ├── SI-4 — depends on SI-2, SI-3
 ├── SI-6 — depends on SI-2, SI-5
@@ -587,6 +639,7 @@ SI-9 (root — JSON do hero)
 ├── SI-10
 └── SI-12
 SI-11 (root, independente — Storybook)
+├── SI-17 — depends on SI-11, SI-12, SI-13, SI-14 (tokens de design e componentes base)
 
 ---
 
@@ -606,7 +659,9 @@ SI-11 (root, independente — Storybook)
 - [ ] SI-12 — Rota `/home` com o hero
 - [ ] SI-13 — Rota `/whoami` (sem formulário de contato)
 - [ ] SI-14 — Rotas `/projects` e `/projects/{name}`
-- [ ] SI-15 — Pipelines de dev e prod
+- [ ] SI-15 — Pipeline de publicação em produção (GitHub Pages + is-a.dev)
+- [ ] SI-16 — Ambientes develop e main (Setup)
+- [ ] SI-17 — Tokens de design e componentes base (shadcn) (Setup)
 
 **Full test suites:**
 

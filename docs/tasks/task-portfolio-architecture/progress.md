@@ -1,7 +1,7 @@
 # task-portfolio-architecture — Progress
 
 **Status:** in_progress
-**SIs:** 4/15 completed
+**SIs:** 15/17 completed
 
 ### SI-1 — Rendering and hosting model (Setup)
 - **Status:** completed
@@ -51,7 +51,7 @@
   - Nothing committed.
 
 ### SI-5 — Content management (Setup)
-- **Status:** in_progress (partial: local parts done; blocked on the user for Sanity project id and webhook)
+- **Status:** completed (final status is in the "SI-5 completed (webhook live)" block at the end of this section)
 - **Tests:** 15 passing across 4 files (`npm test`), including the new `src/content/content.test.ts` (7 tests: typed projects and whoami, rejects malformed localized summary, rejects bad repo URL and bad contact link, query shape, env guard for the fetcher)
 - **Observations:**
   - Installed exact-pinned `sanity@7.0.0` (Studio), `@sanity/client@8.18.0`, `zod@4.6.7`.
@@ -83,3 +83,147 @@
   - Live check with the real fetcher now passes for projects and whoami (temporary test, removed). Suite: 17 passing, typecheck passes.
   - AC 1 satisfied (Studio runs, content published). AC 2 satisfied for the current dataset (projects and whoami parse). AC 3 (webhook that rebuilds on publish) still NOT done: needs the production repo and build-trigger token, decision pending.
   - Still `in_progress` because of AC 3.
+- **SI-5 completed (webhook live):**
+  - GitHub repo `Hiaguedes/portfolio`: `main` now has the new project (PR #1 replaced the old app; PR #2 merged `feat/portfolio-v1` with `.github/workflows/rebuild.yml`).
+  - Repo variable `NEXT_PUBLIC_SANITY_PROJECT_ID=gx84p4vs` set.
+  - Sanity webhook `github-rebuild` (project portfolio-cms) POSTs to `https://api.github.com/repos/Hiaguedes/portfolio/dispatches` with `event_type: sanity-publish`, filtered to `project` and `whoami`, auth by a fine-grained PAT (Contents read/write, expires ~2027-12-10; stored only in the Sanity webhook header).
+  - Verified: a manual `repository_dispatch` run succeeded on `main`, and a run created after a user publish in the Studio also succeeded (`repository_dispatch`, 20:32:13 UTC).
+  - AC 1, AC 2 and AC 3 met. SI-5 completed.
+  - Deploy to GitHub Pages is NOT in this workflow yet; it belongs to SI-15 (needs the basePath decision).
+
+### SI-6 — Content management (Verification)
+- **Status:** completed
+- **Tests:** 20 passing across 5 files (`npm test`): `src/content/content.test.ts` (unit: 7 tests, typed values and malformed rejection) and `src/content/content.integration.test.ts` (integration: 3 tests against the Sanity query endpoint mocked by MSW). `npx tsc --noEmit` passes.
+- **Observations:**
+  - Test file paths differ from the plan: the plan lists `src/lib/content/`, but the content layer lives in `src/content/` (created by SI-5). The tests were kept next to the code they test.
+  - Integration test is `.ts`, not `.tsx`: there is no page yet to render (pages arrive in SI-13 and SI-14), so the test checks the content path up to the parsed value.
+  - `@sanity/client` does not go through `msw/node` in this environment: an MSW handler on the Sanity host was never called and the real Sanity data came back. The integration test therefore uses a fetch-based `Fetcher` against the same endpoint (which MSW does intercept, verified). The real `createSanityFetcher` is still covered by its env-guard unit tests only.
+  - MSW server moved to `src/test/server.ts` so tests can add handlers with `server.use()`; `vitest.setup.ts` imports it. Behavior unchanged.
+  - Nothing committed.
+
+### SI-7 — GitHub integration for projects (Setup)
+- **Status:** completed
+- **Tests:** no tests (Setup SI); AC checks: build-time fetch module in place with no browser call; resolver logic in place; daily cron verified on `origin/main`. `npm test` 20 passing, `npx tsc --noEmit` passes.
+- **Observations:**
+  - Library: `@octokit/rest@22.0.1` (exact pin, the one TD-06 names). Context7 `/octokit/rest.js` v22.0.1 checked for `new Octokit({auth})` and `octokit.rest.repos.get`. Not yet in `library-refs.md`; add the entry when the library-refs cache is next refreshed.
+  - `src/lib/github/repo.ts`: `parseRepoUrl` (github.com only), `createGithubClient` (reads `GITHUB_TOKEN`, unauthenticated fallback), `fetchRepoData` (description, language, stars, pushed_at, html_url). Server-side only.
+  - `src/lib/github/social-image.ts`: `resolveSocialImage` returns the curated image when set, otherwise `{kind:'generated', slug}`. The generated card itself is NOT built here (a later SI produces it).
+  - Curated image needs a field in content: added `socialImage` (Sanity `image`, optional) to the project schema, to `PROJECTS_QUERY` (`socialImage.asset->url`), and to zod as `z.url().nullish()`. No images are uploaded yet, so every project currently resolves to the generated card.
+  - Daily rebuild: `rebuild.yml` on `origin/main` already has `schedule: cron '17 6 * * *'` (added in SI-5). AC met there.
+  - Gap for later: `rebuild.yml` does not pass a `GITHUB_TOKEN` env to the build yet. The fetch works unauthenticated, but it is limited to 60 req/h. Wire it in SI-8/SI-15 (default Actions token is enough).
+  - `.env.example` gained `GITHUB_TOKEN=` (blank, server-side only).
+  - Changes are in the local working folder only; not committed or pushed (the local folder is not a clone of `Hiaguedes/portfolio`).
+
+### Plan change (user, 2026-12-10) — environments
+- Dev is no longer a published site. The branch `develop` runs the current build (tests + static build) as the test check; `main` is the production publish to GitHub Pages at is-a.dev (no `basePath`).
+- SI-15 was rewritten as "Pipeline de publicação em produção" (depends on SI-16). A new **SI-16 — Ambientes develop e main** was added: creates `develop` from `main`, adjusts `rebuild.yml` triggers, passes `secrets.GITHUB_TOKEN` to the build, and registers the is-a.dev subdomain.
+- Total SIs: 16. SI-16 is pending; the `develop` branch does not exist on the remote yet and is created when SI-16 runs.
+- Still open for SI-16: the is-a.dev subdomain name (user's choice).
+- is-a.dev subdomain chosen by the user: `hiaguedes.is-a.dev` (recorded in SI-16 technical action 4). SI-16 is ready to run; not started.
+
+### SI-8 — GitHub integration for projects (Verification)
+- **Status:** completed
+- **Tests:** 28 passing across 7 files (`npm test`), including `src/lib/github/social-image.test.ts` (unit: 3 tests, curated image wins; null or absent falls back to the generated card) and `src/lib/github/github.integration.test.ts` (integration: 3 fetch tests + 2 `parseRepoUrl` tests, GitHub API mocked by MSW). `npx tsc --noEmit` passes.
+- **Observations:**
+  - Test paths follow the plan (`src/lib/github/`). The integration file is `.ts`, not `.tsx`: no project page exists yet (SI-14), so the test stops at the mapped `RepoData`.
+  - Octokit goes through global `fetch`, which MSW intercepts in the jsdom environment (same as the MSW checks in SI-6). Auth header verified: `Authorization: token <value>` when a token is set.
+  - Plan wording "project pages render from it" is deferred to SI-14, where the pages exist.
+  - Nothing committed.
+
+### SI-9 — Source of the hero "Editor" JSON (Setup)
+- **Status:** completed
+- **Tests:** no tests (Setup SI); AC checks: `src/lib/hero/hero-json.ts` fetches at build; `src/components/hero-editor.tsx` renders the text with no client state or request. `npm test` 28 passing, `tsc --noEmit` passes.
+- **Observations:**
+  - Source: `info.json` at the root of the npm package `hiaguedes` (latest; 2.0.5 at check time). Fetched from `https://unpkg.com/hiaguedes/info.json`, which answers 302 to the versioned path and then 200 `application/json`. Global `fetch` follows the redirect. Checked: the response is byte-identical to the published 2.0.5 file.
+  - unpkg is a third-party mirror. If it becomes a problem, switch to a pinned URL or to the registry tarball; not changed now.
+  - The fetch keeps the raw text as published and only runs `JSON.parse` to fail the build on invalid JSON. Nothing is translated or reshaped.
+  - The panel is not wired into a page yet; `/home` (SI-12) uses it.
+  - Nothing committed.
+
+### SI-10 — Source of the hero "Editor" JSON (Verification)
+- **Status:** completed
+- **Tests:** 33 passing across 9 files (`npm test`), including `src/components/hero-editor.test.tsx` (unit: 2 tests, renders the received JSON verbatim) and `src/lib/hero/hero.integration.test.tsx` (integration: 3 tests, fetch mocked by MSW through the panel; malformed JSON and a 500 both reject). `npx tsc --noEmit` passes.
+- **Observations:**
+  - Test paths follow the plan. The integration file is `.tsx` because it renders the panel (per the plan).
+  - The integration test uses a simulated payload that cannot match the real `info.json`, so a pass proves the MSW interception.
+  - Nothing committed.
+
+### Fix after SI-10 (user report: "Missing <html> and <body> tags in the root layout")
+- Cause: `src/app/layout.tsx` was a pass-through; the `/` redirect page rendered inside it without `<html>`/`<body>`.
+- Fix: removed `src/app/layout.tsx`; moved `src/app/page.tsx` to `src/app/(root)/page.tsx` with its own `(root)/layout.tsx` (`<html lang="en">`, `<body>`). `[locale]/layout.tsx` keeps `<html lang={locale}>`. Import in `src/i18n/root-redirect.test.tsx` updated.
+- Verified: `npx next build --webpack` passes; `out/index.html` has `lang="en"`, `out/en` `lang="en"`, `out/pt` `lang="pt"`; no "Missing <html>" in `out/`. `npm test` 33 passing; `tsc --noEmit` passes.
+- Open: the default Turbopack build (`npm run build`) hung at "Creating an optimized production build" in this WSL environment, in several runs. It passed at SI-1. Not resolved; webpack used for verification.
+- Build decision (user, option 1): `npm run build` now runs `next build --webpack`. Turbopack still hangs at "Creating an optimized production build" in this environment; `next.config.ts` pins `turbopack.root` and `outputFileTracingRoot` to the project (removes the wrong-root warning). Diagnosis: a Turbopack worker reads `node_modules/hls.js`, a dependency of Sanity Studio; excluding the Studio from `tsconfig` did not fix it, so that change was reverted. Revisit when moving back to Turbopack.
+- Verified: `npm run build` passes (`/`, `/en`, `/pt`); `out/` has `lang` en/en/pt; `npm test` 33 passing; `tsc --noEmit` passes.
+
+### SI-11 — Design-system workbench (Setup)
+- **Status:** completed
+- **Tests:** no tests (Setup SI); AC checks: `storybook build` passes (exit 0); `npx tsc --noEmit` passes; `npm test` 33 passing.
+- **Observations:**
+  - Versions: `storybook@^11.0.4` and `@storybook/nextjs-vite@^11.0.4` (peer deps accept `next ^16`, `react ^19`). Context7 documents Next + Tailwind via PostCSS and the Vite builder via `viteFinal`.
+  - Tailwind 4 is not reached through PostCSS in Storybook (the project has no `postcss.config`; Next's webpack build compiles `globals.css` on its own). `.storybook/main.ts` adds `@tailwindcss/vite@4.3.3` in `viteFinal`. `.storybook/preview.ts` imports `src/app/globals.css`.
+  - The build is slow: the `@tailwindcss/vite` transform took ~470 s on WSL (`/mnt/c`). Not optimized yet. Likely source scanning across the project on the WSL drive; a fix would be narrowing Tailwind's sources with `@source` in `globals.css`. Open.
+  - Stories: one, for `HeroEditor` (the only shared component so far). `src/components/hero-editor.stories.tsx`.
+  - Scripts: `storybook` (dev, port 6006) and `build-storybook` (output to `/tmp/portfolio-storybook`, outside the repo; publishing is out of v1).
+  - Not checked: opening the dev server in a browser to see the story render. The build proves compilation, not the rendered page.
+  - Nothing committed.
+
+### SI-12 — Rota `/home` com o hero
+- **Status:** completed
+- **Tests:** 36 passing across 10 files (`npx vitest run`), including `src/app/[locale]/home/home.integration.test.tsx` (3 tests: en and pt render the MSW-mocked JSON in the Editor panel with the locale's text; a failed JSON request rejects). `npx tsc --noEmit` passes. `npm run build` passes and generates `/en/home` and `/pt/home`.
+- **Observations:**
+  - Page: `src/app/[locale]/home/page.tsx`. Server component, fetches the hero JSON at build via `fetchHeroJson()` (TD-02), renders `HeroEditor` inside a `NextIntlClientProvider` with the locale's messages.
+  - Built output: `out/en/home/index.html` has `lang="en"` and the English text; `out/pt/home/index.html` has `lang="pt"` and the Portuguese text.
+  - New UI copy written by me (not from the plan): `home.intro` and `home.editorTitle` in `messages/en.json` and `messages/pt.json`. Review the wording.
+  - The integration test mocks `next-intl/server` (`setRequestLocale` only). It throws under jsdom ("not supported in Client Components"). The build covers that path.
+  - The placeholder `src/app/[locale]/page.tsx` (SI-3) is kept. The plan does not say to remove it, and the `/` redirect still lands on `/<locale>/`. Decide later whether `/<locale>/` should redirect to `/home`.
+  - Nothing committed.
+
+### SI-13 — Rota `/whoami` (sem formulário de contato)
+- **Status:** completed
+- **Tests:** 41 passing across 11 files (`npx vitest run`), including `src/app/[locale]/whoami/whoami.integration.test.tsx` (6 tests: en and pt render timeline, contact links and resume link from the MSW-mocked Sanity query; no form; resume link omitted when null; malformed document rejects). `npx tsc --noEmit` passes. `npm run build` passes and generates `/en/whoami` and `/pt/whoami` from the live Sanity query.
+- **Observations:**
+  - Resume source: the plan says "download do currículo" but the Sanity `whoami` schema had no field for it. Added `resume` (file, PDF only) to `sanity/schemaTypes/index.ts`, `resumeUrl: "resume.asset->url"` to `WHOAMI_QUERY`, and `resumeUrl: z.url().nullish()` to `whoamiSchema`. The link renders only when a file is uploaded. The Studio field is new, so it needs an upload in the Studio; the schema change is not deployed to the Studio until `sanity deploy` or the dev Studio is used.
+  - Page: `src/app/[locale]/whoami/page.tsx` (server, `getWhoami(createSanityFetcher())` at build). View: `src/components/whoami-view.tsx` (no form; contact links open in a new tab with `rel="noopener noreferrer"`).
+  - Test fetcher: the page's fetcher is replaced with a fetch-based one in the integration test, because @sanity/client bypasses MSW (same reason as SI-6). `setRequestLocale` is mocked as in SI-12.
+  - New UI copy written by me: `whoami.title`, `timeline`, `resume`, `contact` in `messages/en.json` and `messages/pt.json`.
+  - Build: the live Sanity whoami document is read at build; the build passed with the new query.
+  - Nothing committed.
+
+### SI-14 — Rotas `/projects` e `/projects/{name}`
+- **Status:** completed
+- **Tests:** 48 passing across 13 files (`npx vitest run`), including `src/app/[locale]/projects/projects.integration.test.tsx` (3 tests: one card per project with GitHub stars in en; locale-prefixed card links in pt; a failed GitHub request rejects) and `src/app/[locale]/projects/[name]/project.integration.test.tsx` (4 tests: curated social image; generated-card fallback; unpublished slug returns not found; `generateStaticParams` yields one entry per project and locale). `npx tsc --noEmit` passes. `npm run build` passes and generates `/en/projects`, `/pt/projects`, `/en/projects/portfolio`, `/pt/projects/portfolio` from live Sanity and GitHub data.
+- **Observations:**
+  - Data layer: `src/lib/projects/load.ts` unites Sanity content (`getProjects`) with build-time GitHub data (`fetchRepoData`) and the social-preview resolution (`resolveSocialImage`). A project without `repoUrl` gets `repo: null`. A failed GitHub request fails the build.
+  - Pages: `src/app/[locale]/projects/page.tsx` and `src/app/[locale]/projects/[name]/page.tsx` (the `name` segment is the Sanity slug; `generateStaticParams` returns each locale × published slug; unknown slug → not found). Components: `src/components/projects-grid.tsx`, `src/components/project-detail.tsx`.
+  - Test fetcher: the Sanity client is mocked to a fetch-based fetcher (as in SI-13); GitHub goes through Octokit's global fetch, which MSW intercepts.
+  - Trailing slash: in tests Next's `Link` does not add the trailing slash (`next.config` is not read), so the test accepts both forms. The build output has `href="/en/projects/portfolio/"`, checked.
+  - Social preview: the live project has no curated image, so the page renders the generated-card placeholder (`data-social-card`). The card image itself is not generated yet; the plan puts it in a later SI.
+  - GitHub requests are unauthenticated in the build for now. `GITHUB_TOKEN` (`secrets.GITHUB_TOKEN`) is wired in SI-16.
+  - New UI copy written by me: `projects.*` keys in `messages/en.json` and `messages/pt.json`.
+  - Nothing committed.
+
+### SI-17 — Tokens de design e componentes base (shadcn) (Setup)
+- **Status:** completed
+- **Tests:** 57 passing across 15 files (`npx vitest run`), including `src/components/ui/button.test.tsx` (4 tests: default variant and size, variant tokens, className override via tailwind-merge, `asChild` keeps the variant classes) and `src/styles/tokens.test.ts` (5 tests: palette stops present, light/dark role mapping, `@theme inline` exposure, no accent token, committed `tokens.css` equals the generated output). `npx tsc --noEmit` passes. `npm run build` passes. `npm run build-storybook` passes with the new stories (`UI/Button`, `UI/Card`, `UI/Badge`).
+- **Observations:**
+  - Tokens: `design/tokens.json` in DTCG format (`$value`, `$type`, `$description`; color objects with `colorSpace`, `components`, `alpha`, `hex`; aliases `{color.snow.N}`). The designtokens.org format page is a preview draft; the shape above is what the draft describes.
+  - Palette: "Snow country" from the user's image: `#D6DADF` (0), `#C7CDD4` (25), `#9BA2AC` (50), `#596068` (75), `#252A32` (100).
+  - Semantic roles: light and dark roles alias palette stops. Dark mode follows `prefers-color-scheme` (no toggle; the manual toggle is out of scope, see SI-17 text). No accent token (TD-05: not decided).
+  - Generator: `scripts/build-tokens.mjs` writes `src/styles/tokens.css` (`:root` palette and light roles, `prefers-color-scheme: dark` roles, `@theme inline` mapping). Regenerate with `node scripts/build-tokens.mjs` after editing the tokens.
+  - Components follow the shadcn structure: `src/lib/utils.ts` (`cn` with clsx and tailwind-merge), `src/components/ui/button.tsx` (cva variants, Radix `Slot` for `asChild`), `card.tsx`, `badge.tsx`. Pinned exact: `class-variance-authority@0.7.1`, `clsx@2.1.1`, `tailwind-merge@3.7.3`, `@radix-ui/react-slot@1.5.3`.
+  - Screens: `/home`, `/whoami`, `/projects` and `/projects/{name}` use the `ui/` components. Text and data unchanged.
+  - Tailwind: utilities used only in TSX were not generated (the CSS had only `@apply` results). The project had no PostCSS config. Fixed by adding `@tailwindcss/postcss@4.3.3` (exact) and `postcss.config.mjs`, and `@source "../";` in `src/app/globals.css`. The build then emits the utilities.
+  - `package.json` `dev` script stays `next dev --webpack`. The running dev server must be restarted to pick up the PostCSS config.
+  - Nothing committed.
+
+### SI-16 — Ambientes develop e main (Setup)
+- **Status:** pending
+- **Tests:** _(empty — Infra; verified by the acceptance criteria)_
+- **Observations:**
+  - Done: branch `develop` created from `origin/main` (8930a12) and pushed. `main` untouched.
+  - Done: `.github/workflows/rebuild.yml` runs on push to `develop` (test + build; no publish job yet, that is SI-15). `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` is set in the job env for the build (SI-7 GitHub data, server-side only).
+  - Done: `.gitignore` allows `.env.example` (the `.env*` rule hid it).
+  - Verified locally on the develop copy with the CI commands: `npm ci`, `npm test` (57 passing), `npm run build` (exit 0).
+  - Pending: action 4, `hiaguedes.is-a.dev` registration (PR to the is-a.dev register repo). Deferred by the user until the design is complete; confirm before opening the PR.
+  - Local copy of the project still has the stray `personal-ai-projects/` folder inside `projects/front/portfolio`; its removal was denied by the auto mode and needs an explicit path confirmation. It is not in the commit.

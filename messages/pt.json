@@ -1,6 +1,23 @@
 {
   "home": {
     "title": "Portfólio",
-    "welcome": "Bem-vindo"
+    "welcome": "Bem-vindo",
+    "intro": "Os dados do hero vêm do pacote npm hiaguedes.",
+    "editorTitle": "Editor"
+  },
+  "whoami": {
+    "title": "Quem sou eu",
+    "timeline": "Linha do tempo",
+    "resume": "Baixar currículo",
+    "contact": "Contato"
+  },
+  "projects": {
+    "title": "Projetos",
+    "stars": "Estrelas",
+    "viewProject": "Ver projeto",
+    "stack": "Stack",
+    "repository": "Repositório",
+    "socialPreview": "Pré-visualização social",
+    "generatedCard": "Cartão gerado"
   }
 }

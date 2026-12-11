@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Sanity Studio generated runtime
 .sanity/
+
+# example env file is documented for the repo (no secrets in it)
+!.env.example

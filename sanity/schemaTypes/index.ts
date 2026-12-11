@@ -34,6 +34,12 @@ export const project = defineType({
       of: [{type: 'string'}],
     }),
     defineField({name: 'repoUrl', title: 'Repository URL', type: 'url'}),
+    defineField({
+      name: 'socialImage',
+      title: 'Social preview image',
+      type: 'image',
+      description: 'Optional. Leave empty to use the generated card.',
+    }),
     defineField({name: 'order', title: 'Order', type: 'number', validation: (r) => r.required().integer()}),
   ],
   orderings: [{title: 'Order', name: 'orderAsc', by: [{field: 'order', direction: 'asc'}]}],
@@ -76,6 +82,13 @@ export const whoami = defineType({
           ],
         },
       ],
+    }),
+    defineField({
+      name: 'resume',
+      title: 'Resume (PDF)',
+      type: 'file',
+      description: 'Optional. Shown as a download link on /whoami when uploaded.',
+      options: {accept: 'application/pdf'},
     }),
   ],
 })
