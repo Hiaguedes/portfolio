@@ -4,7 +4,7 @@ name: rebuild
 # - repository_dispatch "sanity-publish": fired by the Sanity webhook when content is published (TD-03)
 # - push to main / develop / feat branches: test + build as a check (SI-16)
 # - schedule: daily rebuild so GitHub data stays fresh (TD-06)
-# develop only tests and builds; publication to GitHub Pages from main is added in SI-15.
+# Only main publishes (SI-15): develop tests and builds, nothing goes to GitHub Pages.
 on:
   repository_dispatch:
     types: [sanity-publish]
@@ -24,9 +24,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: .
     env:
       NEXT_PUBLIC_SANITY_PROJECT_ID: ${{ vars.NEXT_PUBLIC_SANITY_PROJECT_ID }}
       NEXT_PUBLIC_SANITY_DATASET: production
@@ -41,3 +38,27 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Uploads the static export only when main publishes; the artifact is harmless on other branches.
+      - name: Prepare Pages artifact
+        if: github.ref == 'refs/heads/main'
+        run: touch out/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: out
+
+  publish:
+    # Production: runs only for main, after the build job (tests + build) has passed.
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
