@@ -6,11 +6,13 @@ import {projectSchema, whoamiSchema, type Project, type Whoami} from './schema'
 export type Fetcher = (query: string) => Promise<unknown>
 
 export const PROJECTS_QUERY = `*[_type == "project"] | order(order asc) {
-  _id, name, "slug": slug.current, summary, stack, repoUrl, order
+  _id, name, "slug": slug.current, summary, stack, repoUrl, order,
+  "socialImage": socialImage.asset->url
 }`
 
 export const WHOAMI_QUERY = `*[_type == "whoami"][0] {
-  intro, timeline[] { period, title, body }, contactLinks[] { label, url }
+  intro, timeline[] { period, title, body }, contactLinks[] { label, url },
+  "resumeUrl": resume.asset->url
 }`
 
 // Throws a ZodError for any malformed document; callers at build time fail the build.

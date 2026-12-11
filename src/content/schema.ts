@@ -15,6 +15,8 @@ export const projectSchema = z.object({
   stack: z.array(z.string()),
   // Sanity sends null for an empty url field.
   repoUrl: z.url().nullish(),
+  // Curated social preview image (Sanity CDN url); null when none was uploaded.
+  socialImage: z.url().nullish(),
   order: z.number().int(),
 })
 
@@ -40,6 +42,8 @@ export const whoamiSchema = z.object({
       url: z.url(),
     }),
   ),
+  // Resume PDF (Sanity CDN url); null when no file was uploaded.
+  resumeUrl: z.url().nullish(),
 })
 
 export type Project = z.infer<typeof projectSchema>
